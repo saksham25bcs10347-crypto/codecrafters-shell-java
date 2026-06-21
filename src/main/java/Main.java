@@ -30,53 +30,66 @@ public class Main {
                 continue;
             }
 
-            // Check for standard error redirection (2>)
+            // Check for redirection operators (>, 1>, 2>)
             int redirIndex = -1;
+            String redirType = "";
             for (int i = 0; i < argsList.size(); i++) {
-                if (argsList.get(i).equals("2>")) {
+                String token = argsList.get(i);
+                if (token.equals(">") || token.equals("1>") || token.equals("2>")) {
                     redirIndex = i;
+                    redirType = token;
                     break;
                 }
             }
 
+            PrintStream outStream = System.out;
             PrintStream errStream = System.err;
-            File errorFile = null;
-            boolean isErrRedirected = false;
+            File outputFile = null;
+            boolean isStdoutRedirected = false;
+            boolean isStderrRedirected = false;
             List<String> commandArgs = argsList;
 
             if (redirIndex != -1 && redirIndex + 1 < argsList.size()) {
-                String errFilePath = argsList.get(redirIndex + 1);
-                errorFile = new File(errFilePath);
-                if (!errFilePath.startsWith("/")) {
-                    errorFile = new File(currentDirectory, errFilePath);
+                String filePath = argsList.get(redirIndex + 1);
+                outputFile = new File(filePath);
+                if (!filePath.startsWith("/")) {
+                    outputFile = new File(currentDirectory, filePath);
                 }
                 
                 // Ensure parent directories exist
-                File parent = errorFile.getParentFile();
+                File parent = outputFile.getParentFile();
                 if (parent != null && !parent.exists()) {
                     parent.mkdirs();
                 }
 
-                errStream = new PrintStream(errorFile);
-                isErrRedirected = true;
+                if (redirType.equals(">") || redirType.equals("1>")) {
+                    outStream = new PrintStream(outputFile);
+                    isStdoutRedirected = true;
+                } else if (redirType.equals("2>")) {
+                    errStream = new PrintStream(outputFile);
+                    isStderrRedirected = true;
+                }
+                
                 commandArgs = argsList.subList(0, redirIndex);
             }
 
             if (commandArgs.isEmpty()) {
-                if (isErrRedirected) errStream.close();
+                if (isStdoutRedirected) outStream.close();
+                if (isStderrRedirected) errStream.close();
                 continue;
             }
 
             String command = commandArgs.get(0);
 
             if (command.equals("exit")) {
-                if (isErrRedirected) errStream.close();
+                if (isStdoutRedirected) outStream.close();
+                if (isStderrRedirected) errStream.close();
                 break;
             } else if (command.equals("echo")) {
                 List<String> echoArgs = commandArgs.subList(1, commandArgs.size());
-                System.out.println(String.join(" ", echoArgs));
+                outStream.println(String.join(" ", echoArgs));
             } else if (command.equals("pwd")) {
-                System.out.println(currentDirectory);
+                outStream.println(currentDirectory);
             } else if (command.equals("cd")) {
                 if (commandArgs.size() > 1) {
                     String targetPath = commandArgs.get(1);
@@ -105,19 +118,20 @@ public class Main {
                 }
             } else if (command.equals("type")) {
                 if (commandArgs.size() < 2) {
-                    if (isErrRedirected) errStream.close();
+                    if (isStdoutRedirected) outStream.close();
+                    if (isStderrRedirected) errStream.close();
                     continue;
                 }
                 String arg = commandArgs.get(1);
                 
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
-                    System.out.println(arg + " is a shell builtin");
+                    outStream.println(arg + " is a shell builtin");
                 } else {
                     String foundPath = getPath(arg);
                     if (foundPath != null) {
-                        System.out.println(arg + " is " + foundPath);
+                        outStream.println(arg + " is " + foundPath);
                     } else {
-                        System.out.println(arg + ": not found");
+                        outStream.println(arg + ": not found");
                     }
                 }
             } else {
@@ -127,10 +141,15 @@ public class Main {
                         ProcessBuilder pb = new ProcessBuilder(commandArgs);
                         pb.directory(new File(currentDirectory));
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT); // Keep standard output on terminal
                         
-                        if (isErrRedirected) {
-                            pb.redirectError(ProcessBuilder.Redirect.to(errorFile));
+                        if (isStdoutRedirected) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.to(outputFile));
+                        } else {
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+                        
+                        if (isStderrRedirected) {
+                            pb.redirectError(ProcessBuilder.Redirect.to(outputFile));
                         } else {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
@@ -145,17 +164,16 @@ public class Main {
                 }
             }
 
-            // Close the stream if we opened an error file redirect
-            if (isErrRedirected) {
+            // Close whichever stream was modified
+            if (isStdoutRedirected) {
+                outStream.close();
+            }
+            if (isStderrRedirected) {
                 errStream.close();
             }
         }
     }
 
-    /**
-     * Parses a command line string into arguments.
-     * Correctly evaluates backslashes outside quotes and selectively evaluates them inside double quotes.
-     */
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
