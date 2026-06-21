@@ -23,7 +23,7 @@ public class Main {
                 continue;
             }
 
-            // Parse the command line into arguments, respecting single quotes
+            // Parse arguments handling single and double quotes
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -34,7 +34,7 @@ public class Main {
             if (command.equals("exit")) {
                 break;
             } else if (command.equals("echo")) {
-                // For echo, print all parsed arguments joined by a single space
+                // Join all parsed arguments together with a single space
                 List<String> echoArgs = argsList.subList(1, argsList.size());
                 System.out.println(String.join(" ", echoArgs));
             } else if (command.equals("pwd")) {
@@ -104,36 +104,42 @@ public class Main {
     }
 
     /**
-     * Parses a command line string into a list of arguments.
-     * Properly handles unquoted spaces as delimiters, single quotes to preserve spaces/characters,
-     * and concatenates consecutive unquoted/quoted tokens into single arguments.
+     * Parses a command line string into a list of arguments,
+     * fully supporting unquoted text, single quotes, and double quotes.
      */
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
         boolean inSingleQuotes = false;
-        boolean hasContent = false; // Tracks if we've seen characters (including empty quotes '')
+        boolean inDoubleQuotes = false;
+        boolean hasContent = false; 
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\'') {
+            if (c == '\'' && !inDoubleQuotes) {
+                // Toggle single quotes state if not nested inside double quotes
                 inSingleQuotes = !inSingleQuotes;
-                hasContent = true; // Mark that a token component exists (handles '')
-            } else if (c == ' ' && !inSingleQuotes) {
-                // Space outside of quotes terminates the current argument token
+                hasContent = true; 
+            } else if (c == '"' && !inSingleQuotes) {
+                // Toggle double quotes state if not nested inside single quotes
+                inDoubleQuotes = !inDoubleQuotes;
+                hasContent = true;
+            } else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
+                // Space outside any quotes finishes the current argument
                 if (hasContent || currentToken.length() > 0) {
                     tokens.add(currentToken.toString());
                     currentToken.setLength(0);
                     hasContent = false;
                 }
             } else {
+                // Add literal characters
                 currentToken.append(c);
                 hasContent = true;
             }
         }
 
-        // Add the trailing final token if one exists
+        // Add the remaining trailing argument token if any
         if (hasContent || currentToken.length() > 0) {
             tokens.add(currentToken.toString());
         }
