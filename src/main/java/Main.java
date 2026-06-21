@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Scanner;
 
 public class Main {
-    // Simple class to keep track of a background job
     private static class BackgroundJob {
         int id;
         long pid;
@@ -24,7 +23,6 @@ public class Main {
         }
     }
 
-    // List to track active background jobs
     private static final List<BackgroundJob> activeJobs = new ArrayList<>();
 
     public static void main(String[] args) throws Exception {
@@ -32,23 +30,21 @@ public class Main {
         String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
-            // 1. Automatic reaping before showing the next prompt
-            int totalJobsBeforePrompt = activeJobs.size();
+            // 1. Pre-prompt automatic reaping
             Iterator<BackgroundJob> prepromptIterator = activeJobs.iterator();
             int preIndex = 0;
+            int totalJobsBeforePrompt = activeJobs.size();
             
             while (prepromptIterator.hasNext()) {
                 BackgroundJob job = prepromptIterator.next();
-                String marker = " ";
-                
-                if (preIndex == totalJobsBeforePrompt - 1) {
-                    marker = "+"; // Most recent job
-                } else if (preIndex == totalJobsBeforePrompt - 2) {
-                    marker = "-"; // Second most recent job
-                }
-                
                 if (!job.process.isAlive()) {
-                    // Process finished: print status "Done" and clean up trailing '&'
+                    String marker = " ";
+                    if (preIndex == totalJobsBeforePrompt - 1) {
+                        marker = "+";
+                    } else if (preIndex == totalJobsBeforePrompt - 2) {
+                        marker = "-";
+                    }
+                    
                     String statusField = String.format("%-24s", "Done");
                     String displayCmd = job.command;
                     if (displayCmd.endsWith(" &")) {
@@ -57,12 +53,12 @@ public class Main {
                         displayCmd = displayCmd.substring(0, displayCmd.length() - 1);
                     }
                     System.out.println("[" + job.id + "] " + marker + "  " + statusField + displayCmd);
-                    prepromptIterator.remove(); // Reap the process so it doesn't show up again
+                    prepromptIterator.remove();
                 }
                 preIndex++;
             }
 
-            // 2. Display prompt
+            // 2. Prompt display
             System.out.print("$ ");
             System.out.flush();
 
@@ -75,13 +71,11 @@ public class Main {
                 continue;
             }
 
-            // Parse arguments handling single quotes, double quotes, and backslashes everywhere
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
             }
 
-            // Check for redirection operators
             int redirIndex = -1;
             String redirType = "";
             for (int i = 0; i < argsList.size(); i++) {
@@ -109,7 +103,6 @@ public class Main {
                     outputFile = new File(currentDirectory, filePath);
                 }
                 
-                // Ensure parent directories exist
                 File parent = outputFile.getParentFile();
                 if (parent != null && !parent.exists()) {
                     parent.mkdirs();
@@ -132,7 +125,6 @@ public class Main {
                 continue;
             }
 
-            // Check if the last token is an ampersand (&) indicating a background job
             boolean isBackground = false;
             List<String> finalArgs = new ArrayList<>(commandArgs);
             if (!finalArgs.isEmpty() && finalArgs.get(finalArgs.size() - 1).equals("&")) {
@@ -158,20 +150,35 @@ public class Main {
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
             } else if (command.equals("jobs")) {
-                // List whatever remains active at this instant
+                // Evaluates and prints dynamic statuses during execution of `jobs`
                 int totalJobs = activeJobs.size();
-                for (int i = 0; i < totalJobs; i++) {
-                    BackgroundJob job = activeJobs.get(i);
+                Iterator<BackgroundJob> jobsIterator = activeJobs.iterator();
+                int idx = 0;
+                
+                while (jobsIterator.hasNext()) {
+                    BackgroundJob job = jobsIterator.next();
                     String marker = " ";
-                    
-                    if (i == totalJobs - 1) {
-                        marker = "+"; // Most recent job
-                    } else if (i == totalJobs - 2) {
-                        marker = "-"; // Second most recent job
+                    if (idx == totalJobs - 1) {
+                        marker = "+";
+                    } else if (idx == totalJobs - 2) {
+                        marker = "-";
                     }
-                    
-                    String statusField = String.format("%-24s", "Running");
-                    outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
+
+                    if (!job.process.isAlive()) {
+                        String statusField = String.format("%-24s", "Done");
+                        String displayCmd = job.command;
+                        if (displayCmd.endsWith(" &")) {
+                            displayCmd = displayCmd.substring(0, displayCmd.length() - 2);
+                        } else if (displayCmd.endsWith("&")) {
+                            displayCmd = displayCmd.substring(0, displayCmd.length() - 1);
+                        }
+                        outStream.println("[" + job.id + "] " + marker + "  " + statusField + displayCmd);
+                        jobsIterator.remove(); // Reap it directly upon printing
+                    } else {
+                        String statusField = String.format("%-24s", "Running");
+                        outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
+                    }
+                    idx++;
                 }
             } else if (command.equals("cd")) {
                 if (finalArgs.size() > 1) {
@@ -249,13 +256,9 @@ public class Main {
                         Process process = pb.start();
                         
                         if (isBackground) {
-                            // Print background job info immediately to terminal stdout
                             System.out.println("[" + (activeJobs.size() + 1) + "] " + process.pid());
-                            
-                            // Track it using sequential job number IDs along with the live handle
                             activeJobs.add(new BackgroundJob(activeJobs.size() + 1, process.pid(), input, process));
                         } else {
-                            // Wait only if it's a foreground job
                             process.waitFor();
                         }
                     } catch (Exception e) {
@@ -266,7 +269,6 @@ public class Main {
                 }
             }
 
-            // Close streams if they were redirected
             if (isStdoutRedirected) {
                 outStream.close();
             }
