@@ -32,6 +32,37 @@ public class Main {
         String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
+            // 1. Automatic reaping before showing the next prompt
+            int totalJobsBeforePrompt = activeJobs.size();
+            Iterator<BackgroundJob> prepromptIterator = activeJobs.iterator();
+            int preIndex = 0;
+            
+            while (prepromptIterator.hasNext()) {
+                BackgroundJob job = prepromptIterator.next();
+                String marker = " ";
+                
+                if (preIndex == totalJobsBeforePrompt - 1) {
+                    marker = "+"; // Most recent job
+                } else if (preIndex == totalJobsBeforePrompt - 2) {
+                    marker = "-"; // Second most recent job
+                }
+                
+                if (!job.process.isAlive()) {
+                    // Process finished: print status "Done" and clean up trailing '&'
+                    String statusField = String.format("%-24s", "Done");
+                    String displayCmd = job.command;
+                    if (displayCmd.endsWith(" &")) {
+                        displayCmd = displayCmd.substring(0, displayCmd.length() - 2);
+                    } else if (displayCmd.endsWith("&")) {
+                        displayCmd = displayCmd.substring(0, displayCmd.length() - 1);
+                    }
+                    System.out.println("[" + job.id + "] " + marker + "  " + statusField + displayCmd);
+                    prepromptIterator.remove(); // Reap the process so it doesn't show up again
+                }
+                preIndex++;
+            }
+
+            // 2. Display prompt
             System.out.print("$ ");
             System.out.flush();
 
@@ -127,38 +158,20 @@ public class Main {
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
             } else if (command.equals("jobs")) {
-                // List active background jobs and reap finished ones
+                // List whatever remains active at this instant
                 int totalJobs = activeJobs.size();
-                Iterator<BackgroundJob> iterator = activeJobs.iterator();
-                int index = 0;
-                
-                while (iterator.hasNext()) {
-                    BackgroundJob job = iterator.next();
+                for (int i = 0; i < totalJobs; i++) {
+                    BackgroundJob job = activeJobs.get(i);
                     String marker = " ";
                     
-                    if (index == totalJobs - 1) {
+                    if (i == totalJobs - 1) {
                         marker = "+"; // Most recent job
-                    } else if (index == totalJobs - 2) {
+                    } else if (i == totalJobs - 2) {
                         marker = "-"; // Second most recent job
                     }
                     
-                    if (!job.process.isAlive()) {
-                        // Process finished cleanly: print status "Done" and remove the trailing '&'
-                        String statusField = String.format("%-24s", "Done");
-                        String displayCmd = job.command;
-                        if (displayCmd.endsWith(" &")) {
-                            displayCmd = displayCmd.substring(0, displayCmd.length() - 2);
-                        } else if (displayCmd.endsWith("&")) {
-                            displayCmd = displayCmd.substring(0, displayCmd.length() - 1);
-                        }
-                        outStream.println("[" + job.id + "] " + marker + "  " + statusField + displayCmd);
-                        iterator.remove(); // Reap the process so it doesn't show up again
-                    } else {
-                        // Still active
-                        String statusField = String.format("%-24s", "Running");
-                        outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
-                    }
-                    index++;
+                    String statusField = String.format("%-24s", "Running");
+                    outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
                 }
             } else if (command.equals("cd")) {
                 if (finalArgs.size() > 1) {
