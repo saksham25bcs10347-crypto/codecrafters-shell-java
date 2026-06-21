@@ -160,7 +160,6 @@ public class Main {
                 continue;
             }
 
-            // Delegate single commands to the core executor
             executeSingleCommand(finalArgs, System.in, outStream, errStream, isBackground, input, outputFile, appendMode, isStdoutRedirected, isStderrRedirected);
 
             if (isStdoutRedirected) {
@@ -170,6 +169,11 @@ public class Main {
                 errStream.close();
             }
         }
+    }
+
+    private static boolean isBuiltin(String command) {
+        return command.equals("exit") || command.equals("echo") || command.equals("pwd") ||
+               command.equals("jobs") || command.equals("cd") || command.equals("type");
     }
 
     private static void executeSingleCommand(List<String> finalArgs, InputStream inStream, PrintStream outStream, PrintStream errStream, 
@@ -262,7 +266,6 @@ public class Main {
                     ProcessBuilder pb = new ProcessBuilder(finalArgs);
                     pb.directory(new File(currentDirectory));
                     
-                    // Only inherit standard system streams if we are not handling a pipeline redirect
                     if (inStream == System.in) {
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                     }
@@ -281,20 +284,25 @@ public class Main {
                     
                     Process process = pb.start();
                     
-                    // If an input stream buffer exists from an upstream command, feed it to the child process
+                    Thread inputThread = null;
                     if (inStream != System.in) {
-                        try (OutputStream os = process.getOutputStream()) {
-                            inStream.transferTo(os);
-                        }
+                        inputThread = new Thread(() -> {
+                            try (OutputStream os = process.getOutputStream()) {
+                                inStream.transferTo(os);
+                            } catch (IOException e) {}
+                        });
+                        inputThread.start();
                     }
 
-                    // If a custom outStream buffer exists (for a downstream built-in), capture child process output
+                    Thread outputThread = null;
                     if (outStream != System.out && !isStdoutRedirected) {
-                        try (InputStream is = process.getInputStream()) {
-                            byte[] buffer = is.readAllBytes();
-                            outStream.write(buffer);
-                            outStream.flush();
-                        }
+                        outputThread = new Thread(() -> {
+                            try (InputStream is = process.getInputStream()) {
+                                is.transferTo(outStream);
+                                outStream.flush();
+                            } catch (IOException e) {}
+                        });
+                        outputThread.start();
                     }
 
                     if (isBackground) {
@@ -303,6 +311,8 @@ public class Main {
                         activeJobs.add(new BackgroundJob(nextJobId, process.pid(), originalInput, process));
                     } else {
                         process.waitFor();
+                        if (inputThread != null) inputThread.join();
+                        if (outputThread != null) outputThread.join();
                     }
                 } catch (Exception e) {
                     errStream.println(command + ": command not found");
@@ -317,7 +327,6 @@ public class Main {
         List<List<String>> commands = new ArrayList<>();
         List<String> currentCmd = new ArrayList<>();
         
-        // Split commands on pipeline characters
         for (String arg : argsList) {
             if (arg.equals("|")) {
                 commands.add(currentCmd);
@@ -328,18 +337,45 @@ public class Main {
         }
         commands.add(currentCmd);
 
-        InputStream currentIn = System.in;
+        // Optimization optimization shortcut: If it's only external binaries, let ProcessBuilder stream natively
+        boolean allExternal = true;
+        for (List<String> cmd : commands) {
+            if (!cmd.isEmpty() && isBuiltin(cmd.get(0))) {
+                allExternal = false;
+                break;
+            }
+        }
 
+        if (allExternal) {
+            try {
+                List<ProcessBuilder> builders = new ArrayList<>();
+                for (List<String> cmd : commands) {
+                    ProcessBuilder pb = new ProcessBuilder(cmd);
+                    pb.directory(new File(currentDirectory));
+                    builders.add(pb);
+                }
+                builders.get(0).redirectInput(ProcessBuilder.Redirect.INHERIT);
+                builders.get(builders.size() - 1).redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                
+                List<Process> pipeline = ProcessBuilder.startPipeline(builders);
+                pipeline.get(pipeline.size() - 1).waitFor();
+                return;
+            } catch (Exception e) {
+                System.err.println("Pipeline execution failed");
+                return;
+            }
+        }
+
+        // Fallback buffer cascade for commands involving mixed built-ins
+        InputStream currentIn = System.in;
         for (int i = 0; i < commands.size(); i++) {
             List<String> cmdArgs = commands.get(i);
             boolean isLast = (i == commands.size() - 1);
 
             try {
                 if (isLast) {
-                    // Send final outputs directly to system standard output
                     executeSingleCommand(cmdArgs, currentIn, System.out, System.err, false, "", null, false, false, false);
                 } else {
-                    // Intercept outputs through an in-memory stream buffer cascade
                     ByteArrayOutputStream pipeOut = new ByteArrayOutputStream();
                     PrintStream pStream = new PrintStream(pipeOut);
                     
