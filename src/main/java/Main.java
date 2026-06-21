@@ -2,12 +2,15 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        // Unbuffered stdout is required for the prompt to appear correctly
+        // Step 1: Print the prompt and flush the output
         System.out.print("$ ");
         System.out.flush();
 
-        // Wait for user input (required so the shell stays open for the test runner)
+        // Step 2: Read the user's input
         Scanner scanner = new Scanner(System.in);
-        scanner.nextLine();
+        String input = scanner.nextLine();
+
+        // Step 3: Print the error message for the invalid command
+        System.out.println(input + ": command not found");
     }
 }
