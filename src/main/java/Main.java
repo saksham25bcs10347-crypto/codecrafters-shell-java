@@ -8,8 +8,6 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
-        
-        // Track the current working directory manually for our shell
         String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
@@ -25,26 +23,27 @@ public class Main {
                 continue;
             }
 
-            // Split input by space to separate the command and its arguments
-            String[] parts = input.split(" ");
-            String command = parts[0];
+            // Parse the command line into arguments, respecting single quotes
+            List<String> argsList = parseArguments(input);
+            if (argsList.isEmpty()) {
+                continue;
+            }
+
+            String command = argsList.get(0);
 
             if (command.equals("exit")) {
-                if (parts.length > 1 && parts[1].equals("0")) {
-                    break;
-                }
                 break;
             } else if (command.equals("echo")) {
-                String message = input.substring(5);
-                System.out.println(message);
+                // For echo, print all parsed arguments joined by a single space
+                List<String> echoArgs = argsList.subList(1, argsList.size());
+                System.out.println(String.join(" ", echoArgs));
             } else if (command.equals("pwd")) {
                 System.out.println(currentDirectory);
             } else if (command.equals("cd")) {
-                if (parts.length > 1) {
-                    String targetPath = input.substring(3).trim();
+                if (argsList.size() > 1) {
+                    String targetPath = argsList.get(1);
                     File targetDir;
 
-                    // Handle the ~ shorthand for the user's home directory
                     if (targetPath.equals("~")) {
                         String homeDir = System.getenv("HOME");
                         if (homeDir == null) {
@@ -52,18 +51,14 @@ public class Main {
                         }
                         targetDir = new File(homeDir);
                     } else if (targetPath.startsWith("/")) {
-                        // Absolute path
                         targetDir = new File(targetPath);
                     } else {
-                        // Relative path
                         targetDir = new File(currentDirectory, targetPath);
                     }
                     
-                    // Normalize the path to clean up any '.' or '..' references safely
                     Path normalizedPath = Paths.get(targetDir.getAbsolutePath()).normalize();
                     File finalDir = normalizedPath.toFile();
 
-                    // Check if the resolved directory actually exists
                     if (finalDir.exists() && finalDir.isDirectory()) {
                         currentDirectory = finalDir.getAbsolutePath();
                     } else {
@@ -71,10 +66,10 @@ public class Main {
                     }
                 }
             } else if (command.equals("type")) {
-                if (parts.length < 2) {
+                if (argsList.size() < 2) {
                     continue;
                 }
-                String arg = parts[1];
+                String arg = argsList.get(1);
                 
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
                     System.out.println(arg + " is a shell builtin");
@@ -90,13 +85,7 @@ public class Main {
                 String executablePath = getPath(command);
                 if (executablePath != null) {
                     try {
-                        List<String> commandList = new ArrayList<>();
-                        commandList.add(command); 
-                        for (int i = 1; i < parts.length; i++) {
-                            commandList.add(parts[i]);
-                        }
-
-                        ProcessBuilder pb = new ProcessBuilder(commandList);
+                        ProcessBuilder pb = new ProcessBuilder(argsList);
                         pb.directory(new File(currentDirectory));
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
@@ -112,6 +101,44 @@ public class Main {
                 }
             }
         }
+    }
+
+    /**
+     * Parses a command line string into a list of arguments.
+     * Properly handles unquoted spaces as delimiters, single quotes to preserve spaces/characters,
+     * and concatenates consecutive unquoted/quoted tokens into single arguments.
+     */
+    private static List<String> parseArguments(String input) {
+        List<String> tokens = new ArrayList<>();
+        StringBuilder currentToken = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean hasContent = false; // Tracks if we've seen characters (including empty quotes '')
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                hasContent = true; // Mark that a token component exists (handles '')
+            } else if (c == ' ' && !inSingleQuotes) {
+                // Space outside of quotes terminates the current argument token
+                if (hasContent || currentToken.length() > 0) {
+                    tokens.add(currentToken.toString());
+                    currentToken.setLength(0);
+                    hasContent = false;
+                }
+            } else {
+                currentToken.append(c);
+                hasContent = true;
+            }
+        }
+
+        // Add the trailing final token if one exists
+        if (hasContent || currentToken.length() > 0) {
+            tokens.add(currentToken.toString());
+        }
+
+        return tokens;
     }
 
     private static String getPath(String command) {
