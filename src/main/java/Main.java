@@ -23,7 +23,7 @@ public class Main {
                 continue;
             }
 
-            // Parse arguments handling single quotes, double quotes, and backslashes
+            // Parse arguments handling single quotes, double quotes, and backslashes everywhere
             List<String> argsList = parseArguments(input);
             if (argsList.isEmpty()) {
                 continue;
@@ -104,8 +104,8 @@ public class Main {
     }
 
     /**
-     * Parses a command line string into arguments. 
-     * Inside single quotes, backslashes have no special meaning and are processed literally.
+     * Parses a command line string into arguments.
+     * Correctly evaluates backslashes outside quotes and selectively evaluates them inside double quotes.
      */
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
@@ -119,12 +119,33 @@ public class Main {
             char c = input.charAt(i);
 
             if (escaped) {
+                // If it was fully escaped from outside quotes, always treat it literally
                 currentToken.append(c);
                 hasContent = true;
                 escaped = false;
-            } else if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
-                // Only escape when outside of single AND double quotes
-                escaped = true;
+            } else if (c == '\\' && !inSingleQuotes) {
+                if (inDoubleQuotes) {
+                    // Inside double quotes, check the next character ahead to see if it should be escaped
+                    if (i + 1 < input.length()) {
+                        char nextChar = input.charAt(i + 1);
+                        if (nextChar == '"' || nextChar == '\\' || nextChar == '$' || nextChar == '`') {
+                            // Valid escape sequence inside double quotes: append the next char literally and advance index
+                            currentToken.append(nextChar);
+                            hasContent = true;
+                            i++; 
+                        } else {
+                            // Not a special character: treat backslash as a literal backslash
+                            currentToken.append(c);
+                            hasContent = true;
+                        }
+                    } else {
+                        currentToken.append(c);
+                        hasContent = true;
+                    }
+                } else {
+                    // Backslash outside any quotes sets up normal escape behavior for the next character
+                    escaped = true;
+                }
             } else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 hasContent = true; 
