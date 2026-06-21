@@ -1,18 +1,19 @@
 import java.io.File;
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        Scanner scanner = new Scanner(System.in);
+        Scanner scanner = new Scanner(System.util.in != null ? new Scanner(System.in) : new Scanner(""));
 
         while (true) {
             System.out.print("$ ");
             System.out.flush();
 
+            if (!scanner.hasNextLine()) {
+                break;
+            }
             String input = scanner.nextLine().trim();
 
             if (input.isEmpty()) {
@@ -32,13 +33,18 @@ public class Main {
                 // Reconstruct the message after "echo "
                 String message = input.substring(5);
                 System.out.println(message);
+            } else if (command.equals("pwd")) {
+                // Fetch and print the current working directory absolute path
+                String currentDir = System.getProperty("user.dir");
+                System.out.println(currentDir);
             } else if (command.equals("type")) {
                 if (parts.length < 2) {
                     continue;
                 }
                 String arg = parts[1];
                 
-                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type")) {
+                // Added "pwd" to the list of known builtins
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
                     String foundPath = getPath(arg);
@@ -53,15 +59,12 @@ public class Main {
                 String executablePath = getPath(command);
                 if (executablePath != null) {
                     try {
-                        // Prepare the command list for ProcessBuilder
                         List<String> commandList = new ArrayList<>();
-                        // Per CodeCrafters instructions, run using the command name directly
                         commandList.add(command); 
                         for (int i = 1; i < parts.length; i++) {
                             commandList.add(parts[i]);
                         }
 
-                        // Run the external process and inherit its I/O streams
                         ProcessBuilder pb = new ProcessBuilder(commandList);
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
@@ -79,7 +82,6 @@ public class Main {
         }
     }
 
-    // Helper method to look up a command executable in the PATH environment variable
     private static String getPath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv != null) {
