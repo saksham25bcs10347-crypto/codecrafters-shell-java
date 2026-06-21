@@ -82,22 +82,37 @@ public class Main {
                 continue;
             }
 
-            String command = commandArgs.get(0);
+            // Check if the last token is an ampersand (&) indicating a background job
+            boolean isBackground = false;
+            // Create a mutable copy of the arguments list to safely remove '&'
+            List<String> finalArgs = new ArrayList<>(commandArgs);
+            if (!finalArgs.isEmpty() && finalArgs.get(finalArgs.size() - 1).equals("&")) {
+                isBackground = true;
+                finalArgs.remove(finalArgs.size() - 1);
+            }
+
+            if (finalArgs.isEmpty()) {
+                if (isStdoutRedirected) outStream.close();
+                if (isStderrRedirected) errStream.close();
+                continue;
+            }
+
+            String command = finalArgs.get(0);
 
             if (command.equals("exit")) {
                 if (isStdoutRedirected) outStream.close();
                 if (isStderrRedirected) errStream.close();
                 break;
             } else if (command.equals("echo")) {
-                List<String> echoArgs = commandArgs.subList(1, commandArgs.size());
+                List<String> echoArgs = finalArgs.subList(1, finalArgs.size());
                 outStream.println(String.join(" ", echoArgs));
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
             } else if (command.equals("jobs")) {
-                // Empty implementation for now as requested by this stage
+                // Builtin implementation from previous stage
             } else if (command.equals("cd")) {
-                if (commandArgs.size() > 1) {
-                    String targetPath = commandArgs.get(1);
+                if (finalArgs.size() > 1) {
+                    String targetPath = finalArgs.get(1);
                     File targetDir;
 
                     if (targetPath.equals("~")) {
@@ -122,12 +137,12 @@ public class Main {
                     }
                 }
             } else if (command.equals("type")) {
-                if (commandArgs.size() < 2) {
+                if (finalArgs.size() < 2) {
                     if (isStdoutRedirected) outStream.close();
                     if (isStderrRedirected) errStream.close();
                     continue;
                 }
-                String arg = commandArgs.get(1);
+                String arg = finalArgs.get(1);
                 
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || 
                     arg.equals("pwd") || arg.equals("cd") || arg.equals("jobs")) {
@@ -144,7 +159,7 @@ public class Main {
                 String executablePath = getPath(command);
                 if (executablePath != null) {
                     try {
-                        ProcessBuilder pb = new ProcessBuilder(commandArgs);
+                        ProcessBuilder pb = new ProcessBuilder(finalArgs);
                         pb.directory(new File(currentDirectory));
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         
@@ -169,7 +184,14 @@ public class Main {
                         }
                         
                         Process process = pb.start();
-                        process.waitFor();
+                        
+                        if (isBackground) {
+                            // Print background job info: [JOB_NUMBER] PID
+                            System.out.println("[1] " + process.pid());
+                        } else {
+                            // Wait only if it's a foreground job
+                            process.waitFor();
+                        }
                     } catch (Exception e) {
                         errStream.println(command + ": command not found");
                     }
