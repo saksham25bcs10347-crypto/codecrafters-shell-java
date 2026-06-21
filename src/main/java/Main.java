@@ -104,27 +104,26 @@ public class Main {
     }
 
     /**
-     * Parses a command line string into a list of arguments,
-     * fully supporting single quotes, double quotes, and backslash escaping outside quotes.
+     * Parses a command line string into arguments. 
+     * Inside single quotes, backslashes have no special meaning and are processed literally.
      */
     private static List<String> parseArguments(String input) {
         List<String> tokens = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
-        boolean escaped = false; // Tracks if the current character is escaped by a backslash
+        boolean escaped = false; 
         boolean hasContent = false; 
 
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
             if (escaped) {
-                // If previous char was an unquoted backslash, treat this char literally
                 currentToken.append(c);
                 hasContent = true;
                 escaped = false;
             } else if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
-                // Backslash outside of any quotes sets the escape flag for the next character
+                // Only escape when outside of single AND double quotes
                 escaped = true;
             } else if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
@@ -133,7 +132,6 @@ public class Main {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
             } else if (c == ' ' && !inSingleQuotes && !inDoubleQuotes) {
-                // Unescaped space outside quotes finishes the token
                 if (hasContent || currentToken.length() > 0) {
                     tokens.add(currentToken.toString());
                     currentToken.setLength(0);
