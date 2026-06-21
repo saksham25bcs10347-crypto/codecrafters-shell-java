@@ -93,6 +93,8 @@ public class Main {
                 outStream.println(String.join(" ", echoArgs));
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
+            } else if (command.equals("jobs")) {
+                // Empty implementation for now as requested by this stage
             } else if (command.equals("cd")) {
                 if (commandArgs.size() > 1) {
                     String targetPath = commandArgs.get(1);
@@ -127,7 +129,8 @@ public class Main {
                 }
                 String arg = commandArgs.get(1);
                 
-                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || 
+                    arg.equals("pwd") || arg.equals("cd") || arg.equals("jobs")) {
                     outStream.println(arg + " is a shell builtin");
                 } else {
                     String foundPath = getPath(arg);
