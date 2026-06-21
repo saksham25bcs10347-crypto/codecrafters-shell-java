@@ -124,12 +124,20 @@ public class Main {
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
             } else if (command.equals("jobs")) {
-                // List active background jobs matching the specified padding format:
-                // "[1] +  Running                 sleep 10 &"
-                // "Running" field is 24 characters wide total.
-                for (BackgroundJob job : activeJobs) {
+                // List active background jobs dynamically figuring out the + and - markers
+                int totalJobs = activeJobs.size();
+                for (int i = 0; i < totalJobs; i++) {
+                    BackgroundJob job = activeJobs.get(i);
+                    String marker = " ";
+                    
+                    if (i == totalJobs - 1) {
+                        marker = "+"; // Most recent job
+                    } else if (i == totalJobs - 2) {
+                        marker = "-"; // Second most recent job
+                    }
+                    
                     String statusField = String.format("%-24s", "Running");
-                    outStream.println("[" + job.id + "] +  " + statusField + job.command);
+                    outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
                 }
             } else if (command.equals("cd")) {
                 if (finalArgs.size() > 1) {
@@ -207,10 +215,10 @@ public class Main {
                         Process process = pb.start();
                         
                         if (isBackground) {
-                            // Print background job info immediately to the normal terminal stdout
+                            // Print background job info immediately to terminal stdout
                             System.out.println("[" + (activeJobs.size() + 1) + "] " + process.pid());
                             
-                            // Save the job information using the exact original input string (or clean construction)
+                            // Track it using sequential job number IDs
                             activeJobs.add(new BackgroundJob(activeJobs.size() + 1, process.pid(), input));
                         } else {
                             // Wait only if it's a foreground job
