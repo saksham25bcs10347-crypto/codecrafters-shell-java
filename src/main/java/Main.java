@@ -1,3 +1,4 @@
+import java.io.File;
 import java.util.Scanner;
 
 public class Main {
@@ -28,11 +29,32 @@ public class Main {
                 // Extract the command argument to check
                 String arg = input.substring(5).trim();
                 
-                // Check if the argument is a known builtin
+                // 1. Check if the argument is a known builtin
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
-                    System.out.println(arg + ": not found");
+                    // 2. Search for the executable in the PATH environment variable
+                    String pathEnv = System.getenv("PATH");
+                    String foundPath = null;
+
+                    if (pathEnv != null) {
+                        // Split the path using the OS-specific path separator (':' on Linux/macOS, ';' on Windows)
+                        String[] directories = pathEnv.split(File.pathSeparator);
+                        for (String dir : directories) {
+                            File file = new File(dir, arg);
+                            // Check if the file exists and is executable
+                            if (file.exists() && file.canExecute()) {
+                                foundPath = file.getAbsolutePath();
+                                break;
+                            }
+                        }
+                    }
+
+                    if (foundPath != null) {
+                        System.out.println(arg + " is " + foundPath);
+                    } else {
+                        System.out.println(arg + ": not found");
+                    }
                 }
             } else {
                 // Handle invalid commands
