@@ -13,13 +13,17 @@ public class Main {
             // Step 2: Read the user's input
             String input = scanner.nextLine();
 
-            // Step 3: Check if the command is "exit 0" or "exit"
+            // Step 3: Handle commands
             if (input.equals("exit 0") || input.equals("exit")) {
                 break; // Terminate the shell immediately
+            } else if (input.startsWith("echo ")) {
+                // Extract and print everything after "echo "
+                String message = input.substring(5);
+                System.out.println(message);
+            } else {
+                // Handle invalid commands
+                System.out.println(input + ": command not found");
             }
-
-            // Step 4: Handle invalid commands
-            System.out.println(input + ": command not found");
         }
     }
 }
