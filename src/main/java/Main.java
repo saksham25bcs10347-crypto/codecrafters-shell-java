@@ -8,6 +8,22 @@ import java.util.List;
 import java.util.Scanner;
 
 public class Main {
+    // Simple class to keep track of a background job
+    private static class BackgroundJob {
+        int id;
+        long pid;
+        String command;
+
+        BackgroundJob(int id, long pid, String command) {
+            this.id = id;
+            this.pid = pid;
+            this.command = command;
+        }
+    }
+
+    // List to track active background jobs
+    private static final List<BackgroundJob> activeJobs = new ArrayList<>();
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
@@ -84,7 +100,6 @@ public class Main {
 
             // Check if the last token is an ampersand (&) indicating a background job
             boolean isBackground = false;
-            // Create a mutable copy of the arguments list to safely remove '&'
             List<String> finalArgs = new ArrayList<>(commandArgs);
             if (!finalArgs.isEmpty() && finalArgs.get(finalArgs.size() - 1).equals("&")) {
                 isBackground = true;
@@ -109,7 +124,13 @@ public class Main {
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
             } else if (command.equals("jobs")) {
-                // Builtin implementation from previous stage
+                // List active background jobs matching the specified padding format:
+                // "[1] +  Running                 sleep 10 &"
+                // "Running" field is 24 characters wide total.
+                for (BackgroundJob job : activeJobs) {
+                    String statusField = String.format("%-24s", "Running");
+                    outStream.println("[" + job.id + "] +  " + statusField + job.command);
+                }
             } else if (command.equals("cd")) {
                 if (finalArgs.size() > 1) {
                     String targetPath = finalArgs.get(1);
@@ -186,8 +207,11 @@ public class Main {
                         Process process = pb.start();
                         
                         if (isBackground) {
-                            // Print background job info: [JOB_NUMBER] PID
-                            System.out.println("[1] " + process.pid());
+                            // Print background job info immediately to the normal terminal stdout
+                            System.out.println("[" + (activeJobs.size() + 1) + "] " + process.pid());
+                            
+                            // Save the job information using the exact original input string (or clean construction)
+                            activeJobs.add(new BackgroundJob(activeJobs.size() + 1, process.pid(), input));
                         } else {
                             // Wait only if it's a foreground job
                             process.waitFor();
