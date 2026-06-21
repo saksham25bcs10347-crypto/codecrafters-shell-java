@@ -25,6 +25,23 @@ public class Main {
 
     private static final List<BackgroundJob> activeJobs = new ArrayList<>();
 
+    private static int getNextAvailableJobId() {
+        int candidate = 1;
+        while (true) {
+            boolean occupied = false;
+            for (BackgroundJob job : activeJobs) {
+                if (job.id == candidate) {
+                    occupied = true;
+                    break;
+                }
+            }
+            if (!occupied) {
+                return candidate;
+            }
+            candidate++;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
         String currentDirectory = System.getProperty("user.dir");
@@ -76,6 +93,49 @@ public class Main {
                 continue;
             }
 
+            // Check if a pipeline operator '|' is present
+            int pipeIndex = argsList.indexOf("|");
+            if (pipeIndex != -1) {
+                List<String> lhsArgs = argsList.subList(0, pipeIndex);
+                List<String> rhsArgs = argsList.subList(pipeIndex + 1, argsList.size());
+
+                if (!lhsArgs.isEmpty() && !rhsArgs.isEmpty()) {
+                    String lhsCmd = lhsArgs.get(0);
+                    String rhsCmd = rhsArgs.get(0);
+                    String lhsPath = getPath(lhsCmd);
+                    String rhsPath = getPath(rhsCmd);
+
+                    if (lhsPath != null && rhsPath != null) {
+                        try {
+                            ProcessBuilder pbLhs = new ProcessBuilder(lhsArgs);
+                            pbLhs.directory(new File(currentDirectory));
+                            
+                            ProcessBuilder pbRhs = new ProcessBuilder(rhsArgs);
+                            pbRhs.directory(new File(currentDirectory));
+                            
+                            // Inherit standard input for the pipeline first command and output for the last command
+                            pbLhs.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                            pbRhs.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            pbLhs.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            pbRhs.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                            List<ProcessBuilder> builders = List.of(pbLhs, pbRhs);
+                            List<Process> pipeline = ProcessBuilder.startPipeline(builders);
+                            
+                            // Wait for the final command in the pipeline to finish
+                            pipeline.get(pipeline.size() - 1).waitFor();
+                        } catch (Exception e) {
+                            System.err.println("Pipeline execution failed");
+                        }
+                    } else {
+                        if (lhsPath == null) System.err.println(lhsCmd + ": command not found");
+                        if (rhsPath == null) System.err.println(rhsCmd + ": command not found");
+                    }
+                }
+                continue;
+            }
+
+            // Check for redirection operators
             int redirIndex = -1;
             String redirType = "";
             for (int i = 0; i < argsList.size(); i++) {
@@ -150,7 +210,6 @@ public class Main {
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
             } else if (command.equals("jobs")) {
-                // Evaluates and prints dynamic statuses during execution of `jobs`
                 int totalJobs = activeJobs.size();
                 Iterator<BackgroundJob> jobsIterator = activeJobs.iterator();
                 int idx = 0;
@@ -173,7 +232,7 @@ public class Main {
                             displayCmd = displayCmd.substring(0, displayCmd.length() - 1);
                         }
                         outStream.println("[" + job.id + "] " + marker + "  " + statusField + displayCmd);
-                        jobsIterator.remove(); // Reap it directly upon printing
+                        jobsIterator.remove();
                     } else {
                         String statusField = String.format("%-24s", "Running");
                         outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
@@ -256,8 +315,9 @@ public class Main {
                         Process process = pb.start();
                         
                         if (isBackground) {
-                            System.out.println("[" + (activeJobs.size() + 1) + "] " + process.pid());
-                            activeJobs.add(new BackgroundJob(activeJobs.size() + 1, process.pid(), input, process));
+                            int nextJobId = getNextAvailableJobId();
+                            System.out.println("[" + nextJobId + "] " + process.pid());
+                            activeJobs.add(new BackgroundJob(nextJobId, process.pid(), input, process));
                         } else {
                             process.waitFor();
                         }
