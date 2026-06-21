@@ -5,7 +5,7 @@ import java.util.Scanner;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        Scanner scanner = new Scanner(System.util.in != null ? new Scanner(System.in) : new Scanner(""));
+        Scanner scanner = new Scanner(System.in);
 
         while (true) {
             System.out.print("$ ");
@@ -43,7 +43,7 @@ public class Main {
                 }
                 String arg = parts[1];
                 
-                // Added "pwd" to the list of known builtins
+                // "pwd" is included in the list of known builtins
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
@@ -82,6 +82,7 @@ public class Main {
         }
     }
 
+    // Helper method to look up a command executable in the PATH environment variable
     private static String getPath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv != null) {
