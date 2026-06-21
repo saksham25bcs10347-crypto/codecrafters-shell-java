@@ -6,6 +6,9 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner scanner = new Scanner(System.in);
+        
+        // Track the current working directory manually for our shell
+        String currentDirectory = System.getProperty("user.dir");
 
         while (true) {
             System.out.print("$ ");
@@ -34,17 +37,29 @@ public class Main {
                 String message = input.substring(5);
                 System.out.println(message);
             } else if (command.equals("pwd")) {
-                // Fetch and print the current working directory absolute path
-                String currentDir = System.getProperty("user.dir");
-                System.out.println(currentDir);
+                // Print our tracked current directory
+                System.out.println(currentDirectory);
+            } else if (command.equals("cd")) {
+                // Handle the change directory command
+                if (parts.length > 1) {
+                    String targetPath = input.substring(3).trim();
+                    File targetDir = new File(targetPath);
+                    
+                    // Check if the provided absolute path exists and is a directory
+                    if (targetDir.exists() && targetDir.isDirectory()) {
+                        currentDirectory = targetDir.getAbsolutePath();
+                    } else {
+                        System.out.println("cd: " + targetPath + ": No such file or directory");
+                    }
+                }
             } else if (command.equals("type")) {
                 if (parts.length < 2) {
                     continue;
                 }
                 String arg = parts[1];
                 
-                // "pwd" is included in the list of known builtins
-                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")) {
+                // Add "cd" to the list of known builtins
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
                     String foundPath = getPath(arg);
@@ -66,6 +81,8 @@ public class Main {
                         }
 
                         ProcessBuilder pb = new ProcessBuilder(commandList);
+                        // Make sure the external program runs in the correct tracked directory!
+                        pb.directory(new File(currentDirectory));
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
