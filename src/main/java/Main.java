@@ -1,4 +1,5 @@
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -30,12 +31,12 @@ public class Main {
                 continue;
             }
 
-            // Check for redirection operators (>, 1>, 2>)
+            // Check for redirection operators
             int redirIndex = -1;
             String redirType = "";
             for (int i = 0; i < argsList.size(); i++) {
                 String token = argsList.get(i);
-                if (token.equals(">") || token.equals("1>") || token.equals("2>")) {
+                if (token.equals(">") || token.equals("1>") || token.equals("2>") || token.equals(">>") || token.equals("1>>")) {
                     redirIndex = i;
                     redirType = token;
                     break;
@@ -47,6 +48,7 @@ public class Main {
             File outputFile = null;
             boolean isStdoutRedirected = false;
             boolean isStderrRedirected = false;
+            boolean appendMode = redirType.equals(">>") || redirType.equals("1>>");
             List<String> commandArgs = argsList;
 
             if (redirIndex != -1 && redirIndex + 1 < argsList.size()) {
@@ -62,11 +64,11 @@ public class Main {
                     parent.mkdirs();
                 }
 
-                if (redirType.equals(">") || redirType.equals("1>")) {
-                    outStream = new PrintStream(outputFile);
+                if (redirType.equals(">") || redirType.equals("1>") || redirType.equals(">>") || redirType.equals("1>>")) {
+                    outStream = new PrintStream(new FileOutputStream(outputFile, appendMode));
                     isStdoutRedirected = true;
                 } else if (redirType.equals("2>")) {
-                    errStream = new PrintStream(outputFile);
+                    errStream = new PrintStream(new FileOutputStream(outputFile, false));
                     isStderrRedirected = true;
                 }
                 
@@ -143,7 +145,11 @@ public class Main {
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         
                         if (isStdoutRedirected) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.to(outputFile));
+                            if (appendMode) {
+                                pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outputFile));
+                            } else {
+                                pb.redirectOutput(ProcessBuilder.Redirect.to(outputFile));
+                            }
                         } else {
                             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
@@ -164,7 +170,7 @@ public class Main {
                 }
             }
 
-            // Close whichever stream was modified
+            // Close streams if they were redirected
             if (isStdoutRedirected) {
                 outStream.close();
             }
