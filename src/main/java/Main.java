@@ -44,10 +44,18 @@ public class Main {
                     String targetPath = input.substring(3).trim();
                     File targetDir;
 
-                    // If it's an absolute path, use it directly. Otherwise, resolve against currentDirectory.
-                    if (targetPath.startsWith("/")) {
+                    // Handle the ~ shorthand for the user's home directory
+                    if (targetPath.equals("~")) {
+                        String homeDir = System.getenv("HOME");
+                        if (homeDir == null) {
+                            homeDir = System.getProperty("user.home");
+                        }
+                        targetDir = new File(homeDir);
+                    } else if (targetPath.startsWith("/")) {
+                        // Absolute path
                         targetDir = new File(targetPath);
                     } else {
+                        // Relative path
                         targetDir = new File(currentDirectory, targetPath);
                     }
                     
