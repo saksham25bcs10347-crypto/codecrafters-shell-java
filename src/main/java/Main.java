@@ -1,4 +1,6 @@
 import java.io.File;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -33,21 +35,29 @@ public class Main {
                 }
                 break;
             } else if (command.equals("echo")) {
-                // Reconstruct the message after "echo "
                 String message = input.substring(5);
                 System.out.println(message);
             } else if (command.equals("pwd")) {
-                // Print our tracked current directory
                 System.out.println(currentDirectory);
             } else if (command.equals("cd")) {
-                // Handle the change directory command
                 if (parts.length > 1) {
                     String targetPath = input.substring(3).trim();
-                    File targetDir = new File(targetPath);
+                    File targetDir;
+
+                    // If it's an absolute path, use it directly. Otherwise, resolve against currentDirectory.
+                    if (targetPath.startsWith("/")) {
+                        targetDir = new File(targetPath);
+                    } else {
+                        targetDir = new File(currentDirectory, targetPath);
+                    }
                     
-                    // Check if the provided absolute path exists and is a directory
-                    if (targetDir.exists() && targetDir.isDirectory()) {
-                        currentDirectory = targetDir.getAbsolutePath();
+                    // Normalize the path to clean up any '.' or '..' references safely
+                    Path normalizedPath = Paths.get(targetDir.getAbsolutePath()).normalize();
+                    File finalDir = normalizedPath.toFile();
+
+                    // Check if the resolved directory actually exists
+                    if (finalDir.exists() && finalDir.isDirectory()) {
+                        currentDirectory = finalDir.getAbsolutePath();
                     } else {
                         System.out.println("cd: " + targetPath + ": No such file or directory");
                     }
@@ -58,7 +68,6 @@ public class Main {
                 }
                 String arg = parts[1];
                 
-                // Add "cd" to the list of known builtins
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
@@ -70,7 +79,6 @@ public class Main {
                     }
                 }
             } else {
-                // If it's not a builtin, check if it's an executable in the PATH
                 String executablePath = getPath(command);
                 if (executablePath != null) {
                     try {
@@ -81,7 +89,6 @@ public class Main {
                         }
 
                         ProcessBuilder pb = new ProcessBuilder(commandList);
-                        // Make sure the external program runs in the correct tracked directory!
                         pb.directory(new File(currentDirectory));
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
@@ -99,7 +106,6 @@ public class Main {
         }
     }
 
-    // Helper method to look up a command executable in the PATH environment variable
     private static String getPath(String command) {
         String pathEnv = System.getenv("PATH");
         if (pathEnv != null) {
