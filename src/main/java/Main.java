@@ -4,6 +4,7 @@ import java.io.PrintStream;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Scanner;
 
@@ -13,11 +14,13 @@ public class Main {
         int id;
         long pid;
         String command;
+        Process process;
 
-        BackgroundJob(int id, long pid, String command) {
+        BackgroundJob(int id, long pid, String command, Process process) {
             this.id = id;
             this.pid = pid;
             this.command = command;
+            this.process = process;
         }
     }
 
@@ -124,20 +127,38 @@ public class Main {
             } else if (command.equals("pwd")) {
                 outStream.println(currentDirectory);
             } else if (command.equals("jobs")) {
-                // List active background jobs dynamically figuring out the + and - markers
+                // List active background jobs and reap finished ones
                 int totalJobs = activeJobs.size();
-                for (int i = 0; i < totalJobs; i++) {
-                    BackgroundJob job = activeJobs.get(i);
+                Iterator<BackgroundJob> iterator = activeJobs.iterator();
+                int index = 0;
+                
+                while (iterator.hasNext()) {
+                    BackgroundJob job = iterator.next();
                     String marker = " ";
                     
-                    if (i == totalJobs - 1) {
+                    if (index == totalJobs - 1) {
                         marker = "+"; // Most recent job
-                    } else if (i == totalJobs - 2) {
+                    } else if (index == totalJobs - 2) {
                         marker = "-"; // Second most recent job
                     }
                     
-                    String statusField = String.format("%-24s", "Running");
-                    outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
+                    if (!job.process.isAlive()) {
+                        // Process finished cleanly: print status "Done" and remove the trailing '&'
+                        String statusField = String.format("%-24s", "Done");
+                        String displayCmd = job.command;
+                        if (displayCmd.endsWith(" &")) {
+                            displayCmd = displayCmd.substring(0, displayCmd.length() - 2);
+                        } else if (displayCmd.endsWith("&")) {
+                            displayCmd = displayCmd.substring(0, displayCmd.length() - 1);
+                        }
+                        outStream.println("[" + job.id + "] " + marker + "  " + statusField + displayCmd);
+                        iterator.remove(); // Reap the process so it doesn't show up again
+                    } else {
+                        // Still active
+                        String statusField = String.format("%-24s", "Running");
+                        outStream.println("[" + job.id + "] " + marker + "  " + statusField + job.command);
+                    }
+                    index++;
                 }
             } else if (command.equals("cd")) {
                 if (finalArgs.size() > 1) {
@@ -218,8 +239,8 @@ public class Main {
                             // Print background job info immediately to terminal stdout
                             System.out.println("[" + (activeJobs.size() + 1) + "] " + process.pid());
                             
-                            // Track it using sequential job number IDs
-                            activeJobs.add(new BackgroundJob(activeJobs.size() + 1, process.pid(), input));
+                            // Track it using sequential job number IDs along with the live handle
+                            activeJobs.add(new BackgroundJob(activeJobs.size() + 1, process.pid(), input, process));
                         } else {
                             // Wait only if it's a foreground job
                             process.waitFor();
